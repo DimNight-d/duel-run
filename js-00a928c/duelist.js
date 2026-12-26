@@ -1,4 +1,5 @@
 // Правила дуелі без жодного DOM: цей самий клас керує і гравцем, і тренувальним привидом.
+// Влучання вирішується двічі: під час кидка (ціль у прицілі) і коли закляття долітає (ціль досі видно, не сховалася).
 // Кожен телефон публікує свій стан `s`, а суперник його читає. Шкоду завжди рахує той, у кого влучили.
 
 export const SPELLS = {
@@ -7,9 +8,11 @@ export const SPELLS = {
   fire:      { name: 'Вогнекрут', short: 'Вогонь',  rune: 'коло',   dmg: 30, mana: 45, flight: 950, color: '#ff7a3c' },
   frost:     { name: 'Крижаниця', short: 'Лід',  rune: 'кут',    dmg: 11, mana: 30, flight: 620, color: '#8ff0e0', freeze: 1800 },
 };
+export const VERSION = 2;
 export const RULES = {
   hp: 100, mana: 100, regen: 15, wins: 2,
   shieldMs: 1500, shieldCooldown: 4000, shieldMana: 18, reflectMs: 420,
+  confirmMs: 700,          // скільки чекаємо, чи нападник ще бачить ціль
   countMs: 3000, pauseMs: 2600,
 };
 
@@ -21,12 +24,13 @@ export function cleanState(raw) {
   const list = (a) => (Array.isArray(a) ? a.slice(-8).filter((x) => x && typeof x.i === 'string' && x.i.length < 24) : []);
   return {
     name: String(raw.name ?? '').slice(0, 14) || 'Суперник',
+    v: num(raw.v, 0, 99) | 0,
     m: num(raw.m, 0, 1e6) | 0,
     losses: num(raw.losses, 0, 9) | 0,
     hp: num(raw.hp, 0, RULES.hp),
     sh: !!raw.sh, fz: !!raw.fz, ch: !!raw.ch,
     casts: list(raw.casts).filter((c) => Object.hasOwn(SPELLS, c.t))
-      .map((c) => ({ i: c.i, t: c.t, h: !!c.h, r: num(c.r, 0, 99) | 0, m: num(c.m, 0, 1e6) | 0 })),
+      .map((c) => ({ i: c.i, t: c.t, h: !!c.h, k: c.k === 1 || c.k === 0 ? c.k : undefined, r: num(c.r, 0, 99) | 0, m: num(c.m, 0, 1e6) | 0 })),
     res: list(raw.res).filter((r) => ['hit', 'block', 'reflect'].includes(r.o))
       .map((r) => ({ i: r.i, o: r.o })),
   };
@@ -35,16 +39,18 @@ export function cleanState(raw) {
 export class Duelist {
   constructor(name, emit = () => {}) {
     this.emit = emit;
-    this.s = { name, m: 0, losses: 0, hp: RULES.hp, sh: false, fz: false, ch: false, casts: [], res: [] };
+    this.s = { v: VERSION, name, m: 0, losses: 0, hp: RULES.hp, sh: false, fz: false, ch: false, casts: [], res: [] };
     this.idPrefix = Math.random().toString(36).slice(2, 7);
     this.n = 0;
     this.peer = null;
+    this.sees = true;           // гра щокадру каже, чи видно суперника
     this.toIdle();
   }
 
   toIdle() {
     this.phase = 'idle';
     this.incoming = [];
+    this.flying = [];
     this.mine = new Map();      // мої закляття, на які ще чекаємо відповідь
     this.mana = RULES.mana;
     this.shieldUntil = this.shieldAt = this.shieldReady = this.frozenUntil = 0;
@@ -87,8 +93,8 @@ export class Duelist {
     if (this.mana < sp.mana) return 'mana';
     this.mana -= sp.mana;
     const c = { i: this.idPrefix + (this.n++).toString(36), t: type, h: !!hit, r: this.round, m: this.s.m };
-    this.s.casts = [...this.s.casts, c].slice(-6);
-    if (hit) this.mine.set(c.i, type);
+    this.s.casts = [...this.s.casts, c].slice(-8);
+    if (hit) { this.mine.set(c.i, type); this.flying.push({ i: c.i, t: type, at: now + sp.flight }); }
     this.emit('cast', c);
     return null;
   }
@@ -160,16 +166,26 @@ export class Duelist {
       this.emit('result', { o: r.o, t });
     }
 
+    // Мої закляття долетіли: чи ціль досі видно?
+    for (const f of this.flying.filter((x) => now >= x.at)) {
+      const k = this.sees ? 1 : 0;
+      s.casts = s.casts.map((c) => (c.i === f.i ? { ...c, k } : c));
+      if (!k) { this.mine.delete(f.i); this.emit('dodged', { t: f.t }); }
+    }
+    this.flying = this.flying.filter((x) => now < x.at);
+
     if (this.phase === 'count' && now >= this.until) {
       this.phase = 'fight';
       this.emit('fight');
     }
     if (this.phase === 'fight') {
       this.mana = Math.min(RULES.mana, this.mana + RULES.regen * dt);
-      for (const c of this.incoming.filter((x) => now >= x.landAt)) {
-        if (this.phase === 'fight' && s.hp > 0) this.land(c, now);
-      }
-      this.incoming = this.incoming.filter((x) => now < x.landAt);
+      this.incoming = this.incoming.filter((x) => {
+        const k = peer.casts.find((c) => c.i === x.i)?.k;
+        if (k === 1 && now >= x.landAt - 80) { if (s.hp > 0) this.land(x, now); return false; }
+        if (k === 0 || now > x.landAt + RULES.confirmMs) { this.emit('evaded', { t: x.t }); return false; }
+        return true;
+      });
       if (s.losses + peer.losses > this.round) {
         this.phase = 'pause';
         this.until = now + RULES.pauseMs;

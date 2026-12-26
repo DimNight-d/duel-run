@@ -1,5 +1,5 @@
 // «Око мага»: бере кадри камери, шукає людину, згладжує рамку між розпізнаваннями.
-const SIDE = 384;
+const SIDE = 640;     // детектор зменшить кадр сам, а перевірка дальньої фігури потребує деталей
 
 export class Vision {
   constructor(video, onStatus) {
@@ -61,22 +61,29 @@ export class Vision {
     const now = performance.now(), old = now - this.seenAt < 900 ? this.box : null;
     let best = null, top = -1;
     for (const b of boxes) {
-      if (b.h < 0.08) continue;
-      let q = b.score + Math.sqrt(b.w * b.h) * 0.6;
+      let q = b.score + Math.sqrt(b.w * b.h) * 0.6 + (b.aim ? 1 : 0);
       if (old) q -= Math.hypot(b.x + b.w / 2 - old.x - old.w / 2, b.y + b.h / 2 - old.y - old.h / 2);
       if (q > top) { top = q; best = b; }
     }
-    if (!best) return;
-    const k = old ? 0.65 : 1;
-    this.box = old ? { x: old.x + (best.x - old.x) * k, y: old.y + (best.y - old.y) * k,
-      w: old.w + (best.w - old.w) * k, h: old.h + (best.h - old.h) * k } : best;
+    // Людина має підтвердитися у трьох кадрах поспіль; два порожні кадри поспіль – сховалася.
+    this.streak = best ? Math.max(1, (this.streak ?? 0) + 1) : Math.min(-1, (this.streak ?? 0) - 1);
+    this.aimed = !!best?.aim;
+    if (!best) { if (this.streak <= -2) this.known = false; return; }
+    if (this.streak >= 3) this.known = true;
+    const k = old ? 0.65 : 1, mix = (f) => (old ? old[f] + (best[f] - old[f]) * k : best[f]);
+    this.box = { x: mix('x'), y: mix('y'), w: mix('w'), h: mix('h') };
     this.seenAt = now;
   }
 
-  /** Рамка суперника в пікселях екрана (відео показано як object-fit: cover). */
+  /** Чи бачить камера суперника просто зараз. */
+  get visible() { return !!this.known && performance.now() - this.seenAt < 400; }
+  /** Чи центр екрана на самому тілі суперника, а не на стіні перед ним. */
+  get locked() { return this.visible && this.aimed; }
+
+  /** Рамка суперника в пікселях екрана (камеру показано на весь екран). */
   screenBox(W, H) {
     const v = this.video;
-    if (!this.box || !v.videoWidth || performance.now() - this.seenAt > 450) return null;
+    if (!this.visible || !v.videoWidth) return null;
     const k = Math.max(W / v.videoWidth, H / v.videoHeight), dw = v.videoWidth * k, dh = v.videoHeight * k;
     const b = this.box;
     return { x: b.x * dw + (W - dw) / 2, y: b.y * dh + (H - dh) / 2, w: b.w * dw, h: b.h * dh };

@@ -1,5 +1,5 @@
 // Екран, дотики, камера й ігровий цикл. Правила лежать у duelist.js, малювання у fx.js.
-import { Duelist, Bot, SPELLS, RULES, cleanState } from './duelist.js';
+import { Duelist, Bot, SPELLS, RULES, VERSION, cleanState } from './duelist.js';
 import { readRune } from './runes.js';
 import { connect } from './net.js';
 import { Vision, Phantom } from './vision.js';
@@ -218,9 +218,10 @@ function panel() {
     : !foe && !game.host ? 'Чекаю на того, хто тебе викликав. Його гра має бути відкрита, а телефони в одному Wi-Fi.'
     : !foe && inClaude ? 'Скажи цей код суперникові. Він відкриває те саме посилання й вводить код.'
     : !foe ? 'Хай суперник наведе камеру на QR або відкриє посилання. Обидва телефони мають бути в одному Wi-Fi.'
+    : foe.v !== VERSION ? 'У вас різні версії гри. Оновіть сторінку на обох телефонах.'
     : me.waiting ? `Чекаємо, поки ${foe.name} натисне «Готовий»` : foe.m > me.s.m ? `${foe.name} чекає на тебе` : `Навпроти тебе ${foe.name}. Розійдіться на 2–4 метри.`);
   go.hidden = !train && !foe;
-  go.disabled = me.waiting || !ready;
+  go.disabled = me.waiting || !ready || (!!foe && foe.v !== VERSION);
   set('#go', me.waiting ? 'Чекаємо…' : ready ? 'Готовий' : 'Завантаження…');
   $('#eye').hidden = train;
   set('#eye', eyeText);
@@ -253,7 +254,11 @@ function onEvent(type, e) {
       fx.spray(c.x, c.y, '#8ff0e0', 34, 480, 11);
       tip(e.o === 'reflect' ? 'Відбито назад!' : 'Щит витримав');
     }
-  } else if (type === 'result') {
+  } else if (type === 'dodged') {
+    const c = center();
+    fx.say('Сховався', c.x, c.y - fx.S * 0.08, '#efe4c8'); play('fizzle');
+  } else if (type === 'evaded') tip('Стіна врятувала');
+  else if (type === 'result') {
     const p = foeBox ? mid(foeBox) : center();
     if (e.o === 'hit') { fx.say('−' + SPELLS[e.t].dmg, p.x, p.y, SPELLS[e.t].color); play('good'); phantomHurt = 1; }
     else {
@@ -289,7 +294,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (rune?.id !== e.pointerId) return;
   const type = readRune(rune.points), from = rune.points.at(-1), now = performance.now();
   rune = null; me.s.ch = false;
-  const hit = now - lockedAt < 350;
+  const hit = now - lockedAt < 200;
   const no = me.cast(type, hit, now);
   if (no === 'phase') return;
   if (no) { play('fizzle'); tip(no === 'mana' ? `${SPELLS[type].name}: бракує мани` : 'Паличка замерзла'); return; }
@@ -356,6 +361,7 @@ function step(now) {
     if (me.phase !== 'over') { me.setPeer(null); tip('Суперник вийшов із зали', 3000); } else me.peer = null;
     panel();
   }
+  me.sees = train ? !!foeBox : vision.visible;
   me.tick(now);
   if (game.net) {
     const out = JSON.stringify({ ...me.s, op: game.foeId });
@@ -377,7 +383,7 @@ function step(now) {
     if (train) game.wandAt = fx.phantom(foeBox, now, phantomHurt > 0.3);
     if (me.peer) fx.foe(foeBox, me.peer, now);
     const pad = S * 0.03;
-    locked = Math.abs(W / 2 - foeBox.x - foeBox.w / 2) < foeBox.w * 0.42 + pad && Math.abs(H / 2 - foeBox.y - foeBox.h / 2) < foeBox.h * 0.5 + pad;
+    locked = !train ? vision.locked : Math.abs(W / 2 - foeBox.x - foeBox.w / 2) < foeBox.w * 0.42 + pad && Math.abs(H / 2 - foeBox.y - foeBox.h / 2) < foeBox.h * 0.5 + pad;
     if (locked) lockedAt = now;
   }
   const live = me.phase === 'fight' || me.phase === 'count';
