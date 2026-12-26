@@ -42,6 +42,20 @@ test('промах не ранить, влучання ранить один р�
   a.p[0].cast('spark', false, a.now); a.p[0].cast('spark', true, a.now); a.run(1500);
   assert.equal(a.p[1].s.hp, 100 - SPELLS.spark.dmg);
 });
+test('сховався, поки закляття летить: влучання немає', () => {
+  const a = begin();
+  a.p[0].cast('fire', true, a.now); a.run(500); a.p[0].sees = false; a.run(1500);
+  assert.equal(a.p[1].s.hp, 100);
+  assert.ok(a.log[0].some(([t]) => t === 'dodged')); assert.ok(a.log[1].some(([t]) => t === 'evaded'));
+  a.p[0].sees = true; a.p[0].cast('fire', true, a.now); a.run(1500);
+  assert.equal(a.p[1].s.hp, 70);
+});
+test('без підтвердження від нападника шкоди немає', () => {
+  const a = begin();
+  a.p[0].flying.push = () => 0;
+  a.p[0].cast('spark', true, a.now); a.run(2000);
+  assert.equal(a.p[1].s.hp, 100); assert.equal(a.p[1].incoming.length, 0);
+});
 test('щит блокує, вчасний щит відбиває половину шкоди', () => {
   const a = begin();
   a.p[0].cast('fire', true, a.now); a.run(400); a.p[1].shield(a.now); a.run(1500);
