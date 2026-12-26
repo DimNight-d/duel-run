@@ -1,0 +1,9 @@
+{
+  "name": "duel-run",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Дуель рун: AR-дуель чарівників для двох телефонів у браузері",
+  "scripts": { "start": "node server.mjs", "test": "node --test" },
+  "engines": { "node": ">=20" }
+}
