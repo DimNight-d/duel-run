@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Дуель рун</title>
+<meta name="claude:search" content="AR-дуель чарівників для двох телефонів: гра показує кімнату через камеру, гравець наводить паличку на суперника й малює пальцем руни, щоб кидати закляття. Є щит, мана, раунди та тренування з привидом. Темно-зелена зала зі свічками. Дуель на паличках, wizard duel, AR shooter.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d1f1b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1f1b'/%3E%3Cpath d='M9 8h14L9 24h14' fill='none' stroke='%23ff7a3c' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Philosopher:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="menu">
+<video id="cam" playsinline muted autoplay></video>
+<canvas id="view"></canvas>
+<div id="hurt"></div><div id="frost"></div>
+
+<main id="menu">
+  <claude-share></claude-share>
+  <header>
+    <h1>Дуель рун</h1>
+    <p class="intro">Наведи паличку на суперника, намалюй руну пальцем і влучи першим.</p>
+    <p class="call">Тебе викликають на дуель!</p>
+  </header>
+  <section>
+    <label for="name">Твоє ім'я чарівника</label>
+    <input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Наприклад, Орест">
+    <button id="accept" class="main">Прийняти виклик</button>
+    <button id="create" class="main">Викликати на дуель</button>
+    <div class="join">
+      <input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Код" aria-label="Код дуелі">
+      <button id="join">Приєднатися</button>
+    </div>
+    <button id="havecode" class="quiet">Маю код дуелі</button>
+    <button id="train" class="quiet">Тренування з привидом</button>
+    <p id="note" role="status"></p>
+  </section>
+</main>
+
+<div id="hud">
+  <div class="mage" id="me"><b></b><i class="hp"><u></u></i><span class="pips"></span></div>
+  <button id="exit" aria-label="Вийти"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="mage foe" id="foe"><b></b><i class="hp"><u></u></i><span class="pips"></span></div>
+  <button id="shield" aria-label="Щит"><svg viewBox="0 0 48 48"><circle class="cool" cx="24" cy="24" r="22" pathLength="100"/><path d="M24 11l11 4v8c0 7-5 12-11 14-6-2-11-7-11-14v-8z"/></svg></button>
+  <div id="low">
+    <div id="book"></div>
+    <i id="mana"><u></u></i>
+  </div>
+</div>
+<div id="big" aria-live="polite"></div>
+<div id="tip" role="status"></div>
+
+<div id="panel">
+  <h2></h2>
+  <p class="score"></p>
+  <div id="qr" role="img" aria-label="QR-код запрошення" hidden></div>
+  <p class="code"></p>
+  <p class="text"></p>
+  <button id="go" class="main"></button>
+  <button id="send" class="main" hidden>Надіслати запрошення</button>
+  <button id="copy" hidden>Скопіювати посилання</button>
+  <p id="eye"></p>
+</div>
+<script>
+// Якщо код гри не запустився, кажемо про це, а не мовчимо.
+addEventListener('error', (e) => { if (!window.duelRun && e.message) document.querySelector('#note').textContent = 'Помилка запуску: ' + e.message; });
+setTimeout(() => { if (!window.duelRun) document.querySelector('#note').textContent += ' Гра не завантажилася. Онови сторінку або онови iOS.'; }, 12000);
+</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>
