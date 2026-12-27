@@ -9,7 +9,8 @@ git fetch -q origin gh-pages
 out=$(mktemp -d)
 git worktree add -q --detach "$out" origin/gh-pages
 trap 'git worktree remove --force "$out"' EXIT
-git -C "$out" rm -rqf .
+# Тека kardan на сайті належить іншій грі, її викладає publish.sh з репозиторію kardan-game.
+git -C "$out" rm -rqf -- . ':!kardan'
 cp -R public/. "$out/"
 mv "$out/js" "$out/js-$ver"
 sed -e "s#js/game.js#js-$ver/game.js#" -e "s#href=\"style.css\"#href=\"style.css?$ver\"#" public/index.html > "$out/index.html"
